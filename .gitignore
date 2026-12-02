@@ -8,3 +8,6 @@ videos/*/node_modules/
 videos/social-card/out/
 videos/launch/assets/Sun-Scorched Cool.mp3
 videos/*/.thumbnails/
+
+# Ignore local Claude Code configuration (preview launcher, settings)
+/.claude/
