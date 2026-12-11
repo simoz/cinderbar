@@ -551,5 +551,58 @@ test("pace history: a reset starts a new track, repeats are folded") {
     eq(h.samples(.claude, "5-hour").count, 1)
 }
 
+print("agy")
+
+func agyHome(_ conversations: [String: [String]]) throws -> URL {
+    let home = tmpDir()
+    for (id, lines) in conversations {
+        let dir = home.appendingPathComponent("brain/\(id)/.system_generated/logs")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
+    }
+    return home
+}
+func agyCollect(_ home: URL, now: Double) -> AgentStats {
+    var cfg = CollectorConfig()
+    cfg.claudeRoot = home.appendingPathComponent("none"); cfg.codexRoot = cfg.claudeRoot
+    cfg.grokHome = cfg.claudeRoot; cfg.agyHome = home
+    return Collector(cacheURL: nil).collect(cfg, now: now).agents[.agy]!
+}
+
+test("agy: steps under the hidden folder, split, deduped by step, model carried forward") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let home = try agyHome(["c1": [
+        #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"\#(t)","content":"hi"}"#,
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"Gemini 4 Neon (High)","input_tokens":1000,"cache_read_tokens":400,"output_tokens":50}"#,
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"Gemini 4 Neon (High)","input_tokens":1000,"cache_read_tokens":400,"output_tokens":80}"#,
+        #"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":10,"cache_read_tokens":0,"output_tokens":5}"#,
+        #"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"m","input_tokens":true,"output_tokens":9}"#,
+        #"{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","usage":{"prompt_token_count":300,"cached_content_token_count":100,"candidates_token_count":20,"thoughts_token_count":5}}"#,
+    ], "c2": [
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":7,"output_tokens":3}"#,
+    ]])
+    let a = agyCollect(home, now: now)
+    check(a.present)
+    eq(a.split, TokenSplit(input: 1000 + 10 + 200 + 7, cacheWrite: 0, output: 80 + 5 + 25 + 3, cacheRead: 400 + 100))
+    eq(a.turns, 4); eq(a.sessions, 2)
+    eq(a.byModel.first?.model, "gemini-4-neon-high")
+    eq(Set(a.byModel.map(\.model)), ["gemini-4-neon-high", "m", "agy"])
+    check(a.limits.windows.isEmpty)
+    check(!agyCollect(tmpDir(), now: now).present)
+}
+
+test("agy: model keys and model-selection lines") {
+    eq(Agy.modelKey("Gemini 4 Neon (High)"), "gemini-4-neon-high")
+    eq(Agy.modelKey("  claude_opus  5 "), "claude-opus-5")
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let a = agyCollect(try agyHome(["c": [
+        #"{"step_index":0,"source":"SYSTEM","type":"SYSTEM_MESSAGE","created_at":"\#(t)","content":"Changed `Model Selection` from A to Gemini 4 Pro. Done"}"#,
+        #"{"step_index":9,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]]), now: now)
+    eq(a.byModel.map(\.model), ["gemini-4-pro"]); eq(a.total, 6)
+}
+
 print(failures == 0 ? "\n\(passed) passed" : "\n\(failures) failure(s), \(passed) passed")
 exit(failures == 0 ? 0 : 1)

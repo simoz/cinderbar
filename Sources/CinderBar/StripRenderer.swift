@@ -23,11 +23,11 @@ struct StripMotion {
 
 /// Draws the menu-bar strip:
 ///
-///     CLAUDE ◄── time ──┤ now ├── time ──► CODEX │ GROK ──►   CHIP
+///     CLAUDE ◄── time ──┤ now ├── time ──► CODEX │ GROK ──► │ AGY ──►   CHIP
 ///
 /// Claude burns on the left, Codex on the right, and the newest bucket of
 /// each sits against the centre divider, so the divider is always "now".
-/// Grok follows Codex behind a thin rule, newest on its left, as in Burn Bar.
+/// Grok, then Antigravity, follow Codex behind a thin rule, newest on their left.
 /// Colour carries the token count; height is only a secondary swell.
 ///
 /// The light is Burn Bar's: hot cells flicker like embers and glow past their

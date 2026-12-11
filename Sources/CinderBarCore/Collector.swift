@@ -6,6 +6,7 @@ public struct CollectorConfig: Sendable {
     public var claudeRoot = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude/projects")
     public var codexRoot = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".codex/sessions")
     public var grokHome = Grok.home
+    public var agyHome = Agy.home
     public var claudeJSON = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".claude.json")
     public var codexAuth = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".codex/auth.json")
     public init() {}
@@ -75,6 +76,7 @@ public final class Collector {
         agents[.codex] = codex
 
         agents[.grok] = collectGrok(cfg, now: now, seen: &seen)
+        agents[.agy] = collectAgy(cfg, now: now, seen: &seen)
 
         scanner.retain(seen)
         var snap = Snapshot(takenMs: now, windowMs: cfg.windowMs, agents: agents)
