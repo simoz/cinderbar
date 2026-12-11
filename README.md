@@ -10,7 +10,7 @@
 
 A live thermal strip in the macOS menu bar for anyone paying for more than one
 AI subscription. It reads what **this Mac actually uses** (Claude Code,
-Codex and Grok), turns it into one heat map, and tells you **what to do**: which
+Codex, Grok and Antigravity), turns it into one heat map, and tells you **what to do**: which
 subscription has budget in the bank, which one needs a rest and until when, and
 which one to reach for next.
 
@@ -19,14 +19,14 @@ which one to reach for next.
 ## The strip
 
 ```
-CLAUDE ◄── time ──┤ now ├── time ──► CODEX │ GROK ──►   CHIP
+CLAUDE ◄── time ──┤ now ├── time ──► CODEX │ GROK ──► │ AGY ──►   CHIP
 ```
 
 ![The strip, enlarged](docs/img/strip.png)
 
 Claude burns on the left and Codex on the right. The newest bucket of each
 sits against the centre divider, so the divider is always "now" and time
-radiates outward. Grok follows Codex behind a thin rule, newest on its left. Colour carries the token count on a ramp from cold ember
+radiates outward. Grok and then Antigravity follow Codex, each behind a thin rule, newest on its left. Colour carries the token count on a ramp from cold ember
 through the agent's colour and amber to white-hot. Height is only a secondary
 swell. The thin line under each lane is its plan gauge, which turns amber when
 the plan is over pace and red when it is spent.
@@ -196,6 +196,12 @@ remove it there with the minus button.
   PLAN`) come from the `billing: fetched credits config` lines in
   `logs/unified.jsonl`. The card's account line is the newest sign-in's email
   in `auth.json`.
+- **Antigravity** (`agy`): `$AGY_DIR`, `~/.gemini/antigravity-cli` by default.
+  Each conversation writes `brain/<id>/.system_generated/logs/transcript.jsonl`;
+  model steps carry `created_at`, `model` and their token counts, and a step
+  rewritten in place counts once, at its largest. The lane is burn only:
+  Antigravity writes no quota to disk, and its OAuth token file is never opened,
+  so the card has no plan meter and no account line.
 - **Claude limits**: Claude Code writes no quota into its transcripts, so Cinder Bar
   asks the endpoint that Claude Code's own `/usage` uses
   (`api.anthropic.com/api/oauth/usage`). It uses the sign-in that Claude Code
@@ -212,7 +218,7 @@ measured percentages that the burndown is drawn from.
 
 ## Privacy
 
-Cinder Bar reads your Claude, Codex and Grok transcripts on this Mac to count tokens. It
+Cinder Bar reads your Claude, Codex, Grok and Antigravity transcripts on this Mac to count tokens. It
 keeps numbers, model names and message ids, never message text. Each card's
 account label comes from one field of the file where that tool keeps its
 sign-in: `oauthAccount.emailAddress` (else the display name) in
@@ -229,7 +235,7 @@ would rotate Claude Code's own sign-in.
 
 Cinder Bar covers part of Burn Bar so far:
 
-- Lanes for Claude, Codex and Grok. Kimi, Zcode and the local Ollama/GPU
+- Lanes for Claude, Codex, Grok and Antigravity (burn only). Kimi, Zcode and the local Ollama/GPU
   lane are not ported yet.
 - No rising sparks, and the lane flash is a glow rather than Burn Bar's
   shockwave: at 18 points tall the menu bar has no room for either.
