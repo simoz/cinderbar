@@ -62,6 +62,8 @@ final class Store {
     var loginError: String?
     var lastLimitsFetch: Date?
     var showingSetup = false
+    /// The width of the screen the panel opens on; set by the app delegate.
+    var screenWidth: CGFloat?
     var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     /// The status item's button follows this; set by the app delegate.
@@ -133,6 +135,11 @@ final class Store {
         Agent.allCases.filter { a in
             laneOn(a) && (snapshot.agents[a]?.present ?? true)
         }
+    }
+
+    /// SETUP is three narrow columns however many lanes there are, so it is always full size.
+    var textScale: CGFloat {
+        showingSetup ? PanelLayout.fullScale : PanelLayout.scale(lanes: lanes.count, screenWidth: screenWidth.map(Double.init))
     }
 
     func laneOn(_ a: Agent) -> Bool {

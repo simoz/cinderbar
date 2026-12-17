@@ -3,7 +3,8 @@ import SwiftUI
 
 /// `CinderBar --render DIR`: waits for one collector run and one limits probe,
 /// then writes strip.png and cockpit.png. For screenshots and checking the UI
-/// without a screen recording permission.
+/// without a screen recording permission. `--screen-width N` lays the cockpit
+/// out as it would be on a screen that many points wide.
 enum RenderMode {
     @MainActor
     static func runIfAsked(_ store: Store) {
@@ -15,6 +16,7 @@ enum RenderMode {
             try? await Task.sleep(for: .seconds(4))
             await store.refresh()
             store.showingSetup = setup
+            if let w = args.firstIndex(of: "--screen-width"), w + 1 < args.count, let width = Double(args[w + 1]) { store.screenWidth = width }
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             write(store.stripImage, scale: 4, to: dir.appendingPathComponent("strip.png"))
             // `--frames`: the strip's motion as a few stills, the first with every lane flashing.

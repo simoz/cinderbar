@@ -78,10 +78,9 @@ func heatLevel(_ value: Int, ceiling: Int) -> Double {
     return max(0.08, min(1, (Double(value) / c).squareRoot()))
 }
 
-/// Every type size in the panel goes through here: Burn Bar's sizes were
-/// tuned for a Linux bar at arm's length and read small on a Mac.
-let textScale: CGFloat = 1.25
-func ui(_ size: CGFloat) -> CGFloat { (size * textScale).rounded() }
+/// Every type size in the panel goes through here, so the whole of it scales
+/// as one when the cards need to fit a narrower screen.
+@MainActor func ui(_ size: CGFloat) -> CGFloat { (size * Store.shared.textScale).rounded() }
 
 /// Card width follows the type.
-let cardWidth: CGFloat = ui(330)
+@MainActor var cardWidth: CGFloat { ui(PanelLayout.card) }

@@ -19,7 +19,7 @@ struct CockpitView: View {
                         if store.lanes.isEmpty {
                             emptyState
                         } else {
-                            HStack(alignment: .top, spacing: 12) {
+                            HStack(alignment: .top, spacing: PanelLayout.gap) {
                                 ForEach(store.lanes) { agent in
                                     CardView(agent: agent, now: now)
                                         .frame(width: cardWidth)
@@ -33,7 +33,7 @@ struct CockpitView: View {
         }
         // A fixed width, so long banner lines wrap instead of widening the panel.
         .frame(width: contentWidth, alignment: .leading)
-        .padding(14)
+        .padding(PanelLayout.padding)
         // Opaque: the popover's translucency let the desktop wash the colours out.
         .background(Color(nsColor: Palette.panel))
         .preferredColorScheme(store.theme == .dark ? .dark : store.theme == .light ? .light : nil)
@@ -42,8 +42,7 @@ struct CockpitView: View {
 
     private var contentWidth: CGFloat {
         if store.showingSetup { return ui(245) * 3 + 24 }
-        let n = CGFloat(max(1, store.lanes.count))
-        return max(cardWidth, n * cardWidth + (n - 1) * 12)
+        return PanelLayout.width(lanes: store.lanes.count, scale: store.textScale) - 2 * PanelLayout.padding
     }
 
     private var header: some View {

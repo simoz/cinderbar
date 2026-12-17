@@ -669,5 +669,21 @@ test("agy: a lane with no plan figure is not a subscription to choose between") 
     eq(todoLine(adv.standings[.agy]!, now: NOW).headline, "NO PLAN READING")
 }
 
+print("panel")
+
+test("panel: full size while it fits, then just small enough for the screen") {
+    eq(PanelLayout.scale(lanes: 4, screenWidth: nil), 1.25)
+    eq(PanelLayout.scale(lanes: 4, screenWidth: 2560), 1.25)
+    eq(PanelLayout.scale(lanes: 3, screenWidth: 1512), 1.25)       // three lanes on a laptop: as before
+    eq(PanelLayout.scale(lanes: 0, screenWidth: 1512), 1.25)
+    for width in [1280.0, 1440, 1470, 1512, 1728] {
+        for lanes in 1...4 {
+            let s = PanelLayout.scale(lanes: lanes, screenWidth: width)
+            check(PanelLayout.width(lanes: lanes, scale: s) < width, "\(lanes) lanes on \(width)")
+        }
+    }
+    eq(PanelLayout.scale(lanes: 4, screenWidth: 800), PanelLayout.minScale)
+}
+
 print(failures == 0 ? "\n\(passed) passed" : "\n\(failures) failure(s), \(passed) passed")
 exit(failures == 0 ? 0 : 1)

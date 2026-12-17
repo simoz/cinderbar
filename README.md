@@ -141,6 +141,10 @@ swift run CinderBar --render out/      # writes strip.png and cockpit-*.png
 For screenshots of the real panel, `--show` opens the cockpit at launch and
 `--show-setup` opens SETUP.
 
+The panel is one row of cards. When they do not all fit the screen it opens on,
+as with four lanes on a laptop, type and cards shrink just enough to fit.
+`--render DIR --screen-width N` draws it as on a screen N points wide.
+
 Tests run without Xcode, because the Command Line Tools ship neither XCTest nor
 the swift-testing macros:
 
