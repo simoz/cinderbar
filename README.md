@@ -16,6 +16,8 @@ which one to reach for next.
 
 ![Cinder Bar in the menu bar](docs/img/menubar.png)
 
+The screenshots on this page show sample data.
+
 ## The strip
 
 ```
