@@ -551,5 +551,139 @@ test("pace history: a reset starts a new track, repeats are folded") {
     eq(h.samples(.claude, "5-hour").count, 1)
 }
 
+print("agy")
+
+func agyHome(_ conversations: [String: [String]]) throws -> URL {
+    let home = tmpDir()
+    for (id, lines) in conversations {
+        let dir = home.appendingPathComponent("brain/\(id)/.system_generated/logs")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try (lines.joined(separator: "\n") + "\n").write(to: dir.appendingPathComponent("transcript.jsonl"), atomically: true, encoding: .utf8)
+    }
+    return home
+}
+func agyCollect(_ home: URL, now: Double) -> AgentStats {
+    var cfg = CollectorConfig()
+    cfg.claudeRoot = home.appendingPathComponent("none"); cfg.codexRoot = cfg.claudeRoot
+    cfg.grokHome = cfg.claudeRoot; cfg.agyHome = home
+    return Collector(cacheURL: nil).collect(cfg, now: now).agents[.agy]!
+}
+
+test("agy: steps under the hidden folder, split, deduped by step, model carried forward") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let home = try agyHome(["c1": [
+        #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"\#(t)","content":"hi"}"#,
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"Gemini 4 Neon (High)","input_tokens":1000,"cache_read_tokens":400,"output_tokens":50}"#,
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"Gemini 4 Neon (High)","input_tokens":1000,"cache_read_tokens":400,"output_tokens":80}"#,
+        #"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":10,"cache_read_tokens":0,"output_tokens":5}"#,
+        #"{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"m","input_tokens":true,"output_tokens":9}"#,
+        #"{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","usage":{"prompt_token_count":300,"cached_content_token_count":100,"candidates_token_count":20,"thoughts_token_count":5}}"#,
+    ], "c2": [
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":7,"output_tokens":3}"#,
+    ]])
+    let a = agyCollect(home, now: now)
+    check(a.present)
+    eq(a.split, TokenSplit(input: 1000 + 10 + 200 + 7, cacheWrite: 0, output: 80 + 5 + 25 + 3, cacheRead: 400 + 100))
+    eq(a.turns, 4); eq(a.sessions, 2)
+    eq(a.byModel.first?.model, "gemini-4-neon-high")
+    eq(Set(a.byModel.map(\.model)), ["gemini-4-neon-high", "m", "agy"])
+    check(a.limits.windows.isEmpty)
+    check(!agyCollect(tmpDir(), now: now).present)
+}
+
+test("agy: model keys and model-selection lines") {
+    eq(Agy.modelKey("Gemini 4 Neon (High)"), "gemini-4-neon-high")
+    eq(Agy.modelKey("  claude_opus  5 "), "claude-opus-5")
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let a = agyCollect(try agyHome(["c": [
+        #"{"step_index":0,"source":"SYSTEM","type":"SYSTEM_MESSAGE","created_at":"\#(t)","content":"Changed `Model Selection` from A to Gemini 4 Pro. Done"}"#,
+        #"{"step_index":9,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]]), now: now)
+    eq(a.byModel.map(\.model), ["gemini-4-pro"]); eq(a.total, 6)
+}
+
+test("agy: a long unfinished model-selection line does not stall the scan") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let home = try agyHome(["c": [
+        #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"\#(t)","content":"The user changed setting `Model Selection` from Gemini 3.5 Flash to Gemini 3.5 Pro."}"#,
+        #"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"\#(t)","content":"`Model Selection` from \#(String(repeating: "a to ", count: 16_000))"}"#,
+        #"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]])
+    let started = Date()
+    let a = agyCollect(home, now: now)
+    check(Date().timeIntervalSince(started) < 2, "took \(Date().timeIntervalSince(started)) s")
+    eq(a.byModel.map(\.model), ["gemini-3.5-pro"])
+}
+
+test("agy: counts written as strings or past the bound are refused, so no sum can overflow") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let a = agyCollect(try agyHome(["c": [
+        #"{"step_index":1,"source":"MODEL","created_at":"\#(t)","input_tokens":"9223372036854775807","output_tokens":1}"#,
+        #"{"step_index":2,"source":"MODEL","created_at":"\#(t)","input_tokens":1000000000000,"output_tokens":1}"#,
+        #"{"step_index":3,"source":"MODEL","created_at":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]]), now: now)
+    eq(a.total, 6); eq(a.turns, 1)
+}
+
+test("agy: model names carry no control or bidi characters") {
+    eq(Agy.modelKey("Gemini\u{1B}[31m 4\u{202E} Pro"), "gemini[31m-4-pro")
+    eq(Agy.modelKey("\u{200B}"), "")
+}
+
+test("agy: a step that names a model without counts still sets it; timestamp stands in for created_at") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let a = agyCollect(try agyHome(["c": [
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"Gemini 4 Pro"}"#,
+        #"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","timestamp":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]]), now: now)
+    eq(a.byModel.map(\.model), ["gemini-4-pro"]); eq(a.total, 6)
+}
+
+test("agy: a null count is a zero, and steps with a null index are not folded together") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let step = #"{"step_index":null,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":5,"cache_read_tokens":null,"output_tokens":1}"#
+    let a = agyCollect(try agyHome(["c": [step, step]]), now: now)
+    eq(a.total, 12); eq(a.turns, 2)
+}
+
+test("agy: a brain folder without a transcript is not a lane") {
+    let home = tmpDir()
+    try FileManager.default.createDirectory(at: home.appendingPathComponent("brain/c1"), withIntermediateDirectories: true)
+    check(!agyCollect(home, now: Date().timeIntervalSince1970 * 1000).present)
+}
+
+test("agy: a lane with no plan figure is not a subscription to choose between") {
+    var s = standingSnap(claude: 0.1, codex: 0.1, gone: 0.4)
+    s.agents[.codex] = nil
+    var g = AgentStats(agent: .agy); g.present = true
+    s.agents[.agy] = g
+    let adv = advise(s, enabled: Agent.allCases, history: PaceHistory(), previous: "", now: NOW)
+    eq(adv.guidance.count, 1); eq(adv.guidance.pick, "")
+    check(banner(adv, burning: nil, now: NOW) == nil)
+    eq(todoLine(adv.standings[.agy]!, now: NOW).headline, "NO PLAN READING")
+}
+
+print("panel")
+
+test("panel: full size while it fits, then just small enough for the screen") {
+    eq(PanelLayout.scale(lanes: 4, screenWidth: nil), 1.25)
+    eq(PanelLayout.scale(lanes: 4, screenWidth: 2560), 1.25)
+    eq(PanelLayout.scale(lanes: 3, screenWidth: 1512), 1.25)       // three lanes on a laptop: as before
+    eq(PanelLayout.scale(lanes: 0, screenWidth: 1512), 1.25)
+    for width in [1280.0, 1440, 1470, 1512, 1728] {
+        for lanes in 1...4 {
+            let s = PanelLayout.scale(lanes: lanes, screenWidth: width)
+            check(PanelLayout.width(lanes: lanes, scale: s) < width, "\(lanes) lanes on \(width)")
+        }
+    }
+    eq(PanelLayout.scale(lanes: 4, screenWidth: 800), PanelLayout.minScale)
+}
+
 print(failures == 0 ? "\n\(passed) passed" : "\n\(failures) failure(s), \(passed) passed")
 exit(failures == 0 ? 0 : 1)

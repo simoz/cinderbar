@@ -42,6 +42,7 @@ final class Store {
     var claudeLane: Bool { didSet { save("claudeLane", claudeLane); recompute() } }
     var codexLane: Bool { didSet { save("codexLane", codexLane); recompute() } }
     var grokLane: Bool { didSet { save("grokLane", grokLane); recompute() } }
+    var agyLane: Bool { didSet { save("agyLane", agyLane); recompute() } }
     var showAccounts: Bool { didSet { save("showAccounts", showAccounts) } }
     var claudeLimits: Bool { didSet { save("claudeLimits", claudeLimits); if claudeLimits { refreshLimits(force: true) } else { claudeReading = nil; recompute() } } }
     var headline: Headline { didSet { save("headline", headline.rawValue) } }
@@ -61,6 +62,8 @@ final class Store {
     var loginError: String?
     var lastLimitsFetch: Date?
     var showingSetup = false
+    /// The width of the screen the panel opens on; set by the app delegate.
+    var screenWidth: CGFloat?
     var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     /// The status item's button follows this; set by the app delegate.
@@ -88,7 +91,7 @@ final class Store {
         let d = UserDefaults.standard
         d.register(defaults: [
             "windowMinutes": 360, "buckets": 12, "refreshSec": 5, "limitsRefreshSec": 300,
-            "claudeLane": true, "codexLane": true, "grokLane": true, "showAccounts": true, "claudeLimits": true, "headline": "budget",
+            "claudeLane": true, "codexLane": true, "grokLane": true, "agyLane": true, "showAccounts": true, "claudeLimits": true, "headline": "budget",
             "showSessionWindows": false, "adviceChip": true, "stripMotion": true, "glow": "overPace", "theme": "dark",
         ])
         windowMinutes = d.integer(forKey: "windowMinutes")
@@ -98,6 +101,7 @@ final class Store {
         claudeLane = d.bool(forKey: "claudeLane")
         codexLane = d.bool(forKey: "codexLane")
         grokLane = d.bool(forKey: "grokLane")
+        agyLane = d.bool(forKey: "agyLane")
         showAccounts = d.bool(forKey: "showAccounts")
         claudeLimits = d.bool(forKey: "claudeLimits")
         headline = Headline(rawValue: d.string(forKey: "headline") ?? "") ?? .budget
@@ -133,8 +137,13 @@ final class Store {
         }
     }
 
+    /// SETUP is three narrow columns however many lanes there are, so it is always full size.
+    var textScale: CGFloat {
+        showingSetup ? PanelLayout.fullScale : PanelLayout.scale(lanes: lanes.count, screenWidth: screenWidth.map(Double.init))
+    }
+
     func laneOn(_ a: Agent) -> Bool {
-        switch a { case .claude: return claudeLane; case .codex: return codexLane; case .grok: return grokLane }
+        switch a { case .claude: return claudeLane; case .codex: return codexLane; case .grok: return grokLane; case .agy: return agyLane }
     }
 
     var burning: Agent? {

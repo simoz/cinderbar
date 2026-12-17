@@ -1,9 +1,11 @@
 import Foundation
 
 public enum Agent: String, CaseIterable, Codable, Sendable, Identifiable {
-    case claude, codex, grok
+    case claude, codex, grok, agy
     public var id: String { rawValue }
     public var title: String { rawValue.uppercased() }
+    /// Whether a plan figure can ever be read for it. Antigravity writes none to disk.
+    public var reportsPlan: Bool { self != .agy }
 }
 
 public struct TokenSplit: Codable, Equatable, Sendable {

@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         store.panelOpened()
+        store.screenWidth = (sender.window?.screen ?? NSScreen.main)?.visibleFrame.width
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
         // Key focus, so R refreshes and Esc closes.
         NSApp.activate(ignoringOtherApps: true)

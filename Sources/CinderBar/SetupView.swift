@@ -17,6 +17,8 @@ struct SetupView: View {
                     RowDivider()
                     laneRow(.grok, isOn: $store.grokLane)
                     RowDivider()
+                    laneRow(.agy, isOn: $store.agyLane)
+                    RowDivider()
                     SwitchRow(title: "Account names", isOn: $store.showAccounts,
                               detail: "Each card names the login it reads. Turn off for a screen share.")
                 }
