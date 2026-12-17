@@ -162,8 +162,8 @@ defaults delete dev.cinderbar.CinderBar
 ```
 
 The first command removes the scan cache and the pace history. The second
-removes the SETUP preferences. Cinder Bar never writes to your Claude, Codex or
-Grok files, so nothing else needs cleaning up.
+removes the SETUP preferences. Cinder Bar never writes to your Claude, Codex,
+Grok or Antigravity files, so nothing else needs cleaning up.
 
 If you deleted the app before step 1 and it still appears in Login Items,
 remove it there with the minus button.
@@ -201,7 +201,8 @@ remove it there with the minus button.
   model steps carry `created_at`, `model` and their token counts, and a step
   rewritten in place counts once, at its largest. The lane is burn only:
   Antigravity writes no quota to disk, and its OAuth token file is never opened,
-  so the card has no plan meter and no account line.
+  so the card has no plan meter and no account line, and the lane takes no part
+  in the advice on which subscription to use next.
 - **Claude limits**: Claude Code writes no quota into its transcripts, so Cinder Bar
   asks the endpoint that Claude Code's own `/usage` uses
   (`api.anthropic.com/api/oauth/usage`). It uses the sign-in that Claude Code

@@ -54,6 +54,9 @@ public func advise(_ snap: Snapshot, enabled: [Agent], history: PaceHistory, pre
             st.blocked = sessionBlocks(st.heat, nowMs: now)
         }
         out.standings[agent] = st
+        // A lane that can never have a plan figure is not a subscription to choose
+        // between: counting it would put a "which one next" banner over a single plan.
+        guard agent.reportsPlan else { continue }
         // A reading taken a while ago may have been outrun elsewhere, so it
         // needs five times the margin before it is suggested.
         // Grok's figure is never re-measured while it runs, so it always needs

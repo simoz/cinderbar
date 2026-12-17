@@ -604,5 +604,70 @@ test("agy: model keys and model-selection lines") {
     eq(a.byModel.map(\.model), ["gemini-4-pro"]); eq(a.total, 6)
 }
 
+test("agy: a long unfinished model-selection line does not stall the scan") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let home = try agyHome(["c": [
+        #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"\#(t)","content":"The user changed setting `Model Selection` from Gemini 3.5 Flash to Gemini 3.5 Pro."}"#,
+        #"{"step_index":1,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"\#(t)","content":"`Model Selection` from \#(String(repeating: "a to ", count: 16_000))"}"#,
+        #"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]])
+    let started = Date()
+    let a = agyCollect(home, now: now)
+    check(Date().timeIntervalSince(started) < 2, "took \(Date().timeIntervalSince(started)) s")
+    eq(a.byModel.map(\.model), ["gemini-3.5-pro"])
+}
+
+test("agy: counts written as strings or past the bound are refused, so no sum can overflow") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let a = agyCollect(try agyHome(["c": [
+        #"{"step_index":1,"source":"MODEL","created_at":"\#(t)","input_tokens":"9223372036854775807","output_tokens":1}"#,
+        #"{"step_index":2,"source":"MODEL","created_at":"\#(t)","input_tokens":1000000000000,"output_tokens":1}"#,
+        #"{"step_index":3,"source":"MODEL","created_at":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]]), now: now)
+    eq(a.total, 6); eq(a.turns, 1)
+}
+
+test("agy: model names carry no control or bidi characters") {
+    eq(Agy.modelKey("Gemini\u{1B}[31m 4\u{202E} Pro"), "gemini[31m-4-pro")
+    eq(Agy.modelKey("\u{200B}"), "")
+}
+
+test("agy: a step that names a model without counts still sets it; timestamp stands in for created_at") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let a = agyCollect(try agyHome(["c": [
+        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","model":"Gemini 4 Pro"}"#,
+        #"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","timestamp":"\#(t)","input_tokens":5,"output_tokens":1}"#,
+    ]]), now: now)
+    eq(a.byModel.map(\.model), ["gemini-4-pro"]); eq(a.total, 6)
+}
+
+test("agy: a null count is a zero, and steps with a null index are not folded together") {
+    let now = Date().timeIntervalSince1970 * 1000
+    let t = iso(now - 60e3)
+    let step = #"{"step_index":null,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"\#(t)","input_tokens":5,"cache_read_tokens":null,"output_tokens":1}"#
+    let a = agyCollect(try agyHome(["c": [step, step]]), now: now)
+    eq(a.total, 12); eq(a.turns, 2)
+}
+
+test("agy: a brain folder without a transcript is not a lane") {
+    let home = tmpDir()
+    try FileManager.default.createDirectory(at: home.appendingPathComponent("brain/c1"), withIntermediateDirectories: true)
+    check(!agyCollect(home, now: Date().timeIntervalSince1970 * 1000).present)
+}
+
+test("agy: a lane with no plan figure is not a subscription to choose between") {
+    var s = standingSnap(claude: 0.1, codex: 0.1, gone: 0.4)
+    s.agents[.codex] = nil
+    var g = AgentStats(agent: .agy); g.present = true
+    s.agents[.agy] = g
+    let adv = advise(s, enabled: Agent.allCases, history: PaceHistory(), previous: "", now: NOW)
+    eq(adv.guidance.count, 1); eq(adv.guidance.pick, "")
+    check(banner(adv, burning: nil, now: NOW) == nil)
+    eq(todoLine(adv.standings[.agy]!, now: NOW).headline, "NO PLAN READING")
+}
+
 print(failures == 0 ? "\n\(passed) passed" : "\n\(failures) failure(s), \(passed) passed")
 exit(failures == 0 ? 0 : 1)

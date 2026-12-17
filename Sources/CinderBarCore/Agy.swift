@@ -25,10 +25,16 @@ public enum Agy {
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let dashed = spaced.replacingOccurrences(of: #"[\s_]+"#, with: "-", options: .regularExpression)
             .replacingOccurrences(of: #"-+"#, with: "-", options: .regularExpression)
-        return String(dashed.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(64))
+        // cleanAccount drops what must not reach the panel or a terminal: control,
+        // zero-width and bidi-override characters.
+        let key = String(dashed.trimmingCharacters(in: CharacterSet(charactersIn: "-")).prefix(64))
+        return cleanAccount(key, limit: 64) ?? ""
     }
 
-    static let modelSelection = try! NSRegularExpression(pattern: #"Model Selection` (?:from .+? )?to (.+?)\.(?:\s|$|<)"#)
+    /// Antigravity writes this line into the user's own step, so it is searched for
+    /// in text of any size. The names are bounded: with an open-ended `.+?` a long
+    /// line that never ends in a full stop takes quadratic time.
+    static let modelSelection = try! NSRegularExpression(pattern: #"Model Selection` (?:from .{1,80}? )?to (.{1,80}?)\.(?:\s|$|<)"#)
 
     static func selectedModel(_ content: String) -> String? {
         let range = NSRange(content.startIndex..., in: content)
@@ -38,16 +44,13 @@ public enum Agy {
     }
 }
 
-/// A count that is really a count: a bool, a negative or a fraction is not.
+/// A count that is really a count: a bool, a string, a negative, a fraction or
+/// anything past 1e12 is not. The bound also keeps the sums from overflowing.
+/// A missing or null field is a zero.
 private func agyCount(_ v: Any?) -> Int? {
-    guard let v else { return 0 }
-    if let n = v as? NSNumber {
-        if CFGetTypeID(n) == CFBooleanGetTypeID() { return nil }
-        let d = n.doubleValue
-        return d >= 0 && d == d.rounded() && d < 1e12 ? Int(d) : nil
-    }
-    if let s = v as? String, let n = Int(s), n >= 0 { return n }
-    return nil
+    guard let v, !(v is NSNull) else { return 0 }
+    guard let d = plainNumber(v), d >= 0, d == d.rounded(), d < 1e12 else { return nil }
+    return Int(d)
 }
 
 /// One line of an Antigravity transcript. A model-selection line only updates
@@ -80,10 +83,11 @@ public func agyExtract(_ line: [String: Any], _ state: inout ExtractState, _ ses
             break
         }
     }
-    guard let split, split.heat > 0 || split.cacheRead > 0, let ts = parseTimestamp(line["created_at"]) else { return LineYield() }
+    guard let split, split.heat > 0 || split.cacheRead > 0,
+          let ts = parseTimestamp(line["created_at"]) ?? parseTimestamp(line["timestamp"]) else { return LineYield() }
     // step_index is unique per transcript; a step rewritten in place keeps its largest revision.
     var key: String?
-    if let step = line["step_index"], let n = agyCount(step) { key = "\(session):\(n)" }
+    if let step = line["step_index"], !(step is NSNull), let n = agyCount(step) { key = "\(session):\(n)" }
     return LineYield(points: [UsagePoint(ts: ts, split: split, model: model, session: session, key: key)])
 }
 
@@ -97,7 +101,7 @@ extension Collector {
         var byKey: [String: UsagePoint] = [:]
         var loose: [UsagePoint] = []
         var newest: Double = 0
-        let needles = [Data("_tokens".utf8), Data("token_count".utf8), Data("Model Selection".utf8)]
+        let needles = [Data("_tokens".utf8), Data("token_count".utf8), Data("Model Selection".utf8), Data("\"model".utf8)]
         for id in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] {
             let path = root.appendingPathComponent(id).appendingPathComponent(Agy.transcriptTail).path
             guard let attrs = try? fm.attributesOfItem(atPath: path), attrs[.type] as? FileAttributeType == .typeRegular,
@@ -114,7 +118,8 @@ extension Collector {
         }
         var agy = aggregate(.agy, points: Array(byKey.values) + loose, cfg: cfg, now: now)
         agy.lastUseMs = newest
-        agy.present = fm.fileExists(atPath: root.path)
+        // A transcript, not just the folder: older builds fill brain/ without writing one.
+        agy.present = newest > 0
         return agy
     }
 }
